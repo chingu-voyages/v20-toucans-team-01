@@ -1,35 +1,25 @@
-import React, { useState } from "react";
-import { useStaticQuery, graphql } from "gatsby";
-import lunr, { Index } from "lunr";
-import SearchResults from "./search-results";
-import {
-  Stack,
-  InputGroup,
-  InputLeftElement,
-  Input,
-  Icon,
-} from "@chakra-ui/core";
+import { useMemo, useState } from "react";
+import lunr from "lunr";
+import { Stack, InputGroup, Input, Icon } from "@chakra-ui/react";
 import { MdSearch } from "react-icons/md";
+import { lunrData } from "virtual:recipes-data";
+import SearchResults from "./SearchResults";
 
 export default function SearchWidget() {
   const [value, setValue] = useState("");
   const [results, setResults] = useState([]);
-  // Since it's not a page component, useStaticQuery for querying data
-  // https://www.gatsbyjs.org/docs/use-static-query/
-  const { LunrIndex } = useStaticQuery(graphql`
-    query {
-      LunrIndex
-    }
-  `);
-  const index = Index.load(LunrIndex.index);
-  const { store } = LunrIndex;
+
+  const index = useMemo(() => lunr.Index.load(lunrData.index), []);
+  const { store } = lunrData;
 
   const handleChange = (e) => {
     const query = e.target.value || "";
     setValue(query);
-    if (!query.length) {
+    if (!query.trim().length) {
       setResults([]);
+      return;
     }
+
     const keywords = query.trim().replace(/\*/g, "").toLowerCase().split(/\s+/);
 
     if (keywords[keywords.length - 1].length < 2) {
@@ -40,9 +30,8 @@ export default function SearchWidget() {
     keywords
       .filter((el) => el.length > 1)
       .forEach((el, i) => {
-        // per-single-keyword results
         const keywordSearch = index
-          .query(function (q) {
+          .query(function queryLunr(q) {
             q.term(el, {
               editDistance: el.length > 5 ? 1 : 0,
             });
@@ -51,37 +40,52 @@ export default function SearchWidget() {
                 lunr.Query.wildcard.LEADING | lunr.Query.wildcard.TRAILING,
             });
           })
-          .map(({ ref }) => {
-            return {
-              slug: ref,
-              ...store[ref],
-            };
-          });
+          .map(({ ref }) => ({
+            slug: ref,
+            ...store[ref],
+          }));
+
         andSearch =
           i > 0
             ? andSearch.filter((x) =>
-                keywordSearch.some((el) => el.slug === x.slug)
+                keywordSearch.some((item) => item.slug === x.slug),
               )
             : keywordSearch;
       });
+
     setResults(andSearch);
   };
 
+  const handleSelect = () => {
+    setValue("");
+    setResults([]);
+  };
+
   return (
-    <Stack spacing={4} w={{ base: "50%", md: "inherit" }} mr={6}>
-      <InputGroup role="search">
-        <InputLeftElement>
-          <Icon as={MdSearch} name="search" color="gray.300" />
-        </InputLeftElement>
+    <Stack
+      position="relative"
+      gap={2}
+      w={{ base: "48%", md: "17.5rem" }}
+      mr={6}
+    >
+      <InputGroup
+        role="search"
+        startElement={
+          <Icon as={MdSearch} color="gray.400" aria-hidden="true" />
+        }
+      >
         <Input
           color="black"
           type="search"
           placeholder="Find recipes"
+          aria-label="Find recipes"
           value={value}
           onChange={handleChange}
         />
       </InputGroup>
-      {value.trim().length > 1 && <SearchResults results={results} />}
+      {value.trim().length > 1 && (
+        <SearchResults results={results} onSelect={handleSelect} />
+      )}
     </Stack>
   );
 }

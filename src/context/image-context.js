@@ -1,4 +1,4 @@
 import { createContext } from "react";
 
-const ImageContext = createContext();
+const ImageContext = createContext(null);
 export default ImageContext;
